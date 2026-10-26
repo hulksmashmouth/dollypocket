@@ -2,6 +2,13 @@
 Description=Dolly Pocket kiosk display (cage + Chromium, fullscreen)
 After=dollypocket-web.service seatd.service
 Wants=seatd.service
+# cage draws on tty1, the same VT a console (auto-)login uses. When that login
+# lands — ~10s into boot, after cage is already up — it flips tty1 back to
+# text mode, cage's page flips start failing ("drmModePageFlip failed:
+# Invalid argument") and the screen shows the console instead. Taking tty1
+# from getty, the way display managers do, keeps the console off it.
+Conflicts=getty@tty1.service
+After=getty@tty1.service
 Requires=dollypocket-web.service
 
 [Service]

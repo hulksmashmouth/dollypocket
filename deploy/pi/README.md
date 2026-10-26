@@ -189,6 +189,14 @@ curl localhost:11436/health      # should report the configured Piper voice
 - **cage/chromium black screen**: almost always `seatd` not running, or `pi`
   missing from the `video`/`input`/`render` groups (see Troubleshooting) —
   check `journalctl -u dollypocket-kiosk` first.
+
+- **Boots to the text console (often with an auto-login) though
+  `dollypocket-kiosk` is running**: a console login landed on tty1 after cage
+  took it and switched it back to text mode — the log shows `drmModePageFlip
+  failed: Invalid argument`, and restarting the kiosk "fixes" it until the
+  next boot. The unit's `Conflicts=getty@tty1.service` prevents this; make
+  sure your installed copy has that line (console auto-login set up via
+  `raspi-config` is what usually puts a login on tty1).
 - **DSI displays**: if you end up on a DSI panel instead of HDMI, you'll need
   the matching `dtoverlay` in `/boot/firmware/config.txt` — not covered here
   since the panel isn't picked yet.
