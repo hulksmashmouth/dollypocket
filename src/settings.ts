@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
 const MODEL_KEY = 'dollypocket.model';
 // ".v2": the default flipped from off to on, and anyone who'd already pressed
@@ -21,19 +22,30 @@ function guessHost(): string | undefined {
 
 // Server URLs are auto-detected only, not user-editable (see Settings' Tech
 // Specs panel, which shows these read-only rather than as input fields).
+//
+// The production web build is served by server/static-server.mjs, which
+// forwards these paths to the servers beside it, so the app calls the address
+// it was loaded from: the kiosk's 127.0.0.1, the Pi's LAN name, or its
+// Tailscale HTTPS address all work alike. The web dev server has no such
+// forwarding, so there it calls the page's own host on each server's port.
+function serverUrl(path: string, port: number): string {
+  if (Platform.OS === 'web') {
+    if (!__DEV__) return `${window.location.origin}${path}`;
+    return `http://${window.location.hostname}:${port}`;
+  }
+  return `http://${guessHost() ?? 'localhost'}:${port}`;
+}
+
 export function guessDefaultBaseUrl(): string {
-  const host = guessHost();
-  return host ? `http://${host}:11434` : 'http://localhost:11434';
+  return serverUrl('/ollama', 11434);
 }
 
 export function guessDefaultTtsUrl(): string {
-  const host = guessHost();
-  return host ? `http://${host}:11436` : 'http://localhost:11436';
+  return serverUrl('/tts', 11436);
 }
 
 export function guessDefaultKnowledgeUrl(): string {
-  const host = guessHost();
-  return host ? `http://${host}:11435` : 'http://localhost:11435';
+  return serverUrl('/knowledge', 11435);
 }
 
 export async function getModel(): Promise<string> {

@@ -3,21 +3,35 @@
 // Pi's kiosk browser can load Dolly Pocket from localhost instead of a dev server.
 // Single-page app with no router, so any unmatched path falls back to
 // index.html rather than 404ing.
+//
+// It also forwards /ollama, /knowledge and /tts to the servers running beside
+// it on this machine, so the app only ever talks to the address it was loaded
+// from. That's what lets the same build work on the kiosk, from another device
+// on the Wi-Fi, and from a phone over Tailscale's HTTPS address (where plain
+// http:// calls to other ports would be blocked as mixed content).
 
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
-const DIST_DIR = join(__dirname, '..', 'dist');
+const DIST_DIR = resolve(__dirname, '..', 'dist');
 const PORT = Number(process.env.PORT ?? 8080);
+
+// Path prefix -> local port. Keep in sync with the app's src/settings.ts.
+const PROXIES = {
+  '/ollama': Number(process.env.OLLAMA_PORT ?? 11434),
+  '/knowledge': Number(process.env.KNOWLEDGE_PORT ?? 11435),
+  '/tts': Number(process.env.TTS_PORT ?? 11436),
+};
 
 const MIME_TYPES = {
   '.html': 'text/html',
   '.js': 'application/javascript',
   '.css': 'text/css',
   '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -28,27 +42,82 @@ const MIME_TYPES = {
   '.ttf': 'font/ttf',
 };
 
-async function readIndex() {
-  return readFile(join(DIST_DIR, 'index.html'));
+function proxyTarget(urlPath) {
+  for (const [prefix, port] of Object.entries(PROXIES)) {
+    if (urlPath === prefix || urlPath.startsWith(`${prefix}/`)) return { prefix, port };
+  }
+  return null;
 }
 
-createServer(async (req, res) => {
-  const urlPath = (req.url ?? '/').split('?')[0];
-  const filePath = join(DIST_DIR, urlPath === '/' ? 'index.html' : urlPath);
+function proxy(req, res, { prefix, port }) {
+  const headers = { ...req.headers, host: `127.0.0.1:${port}` };
+  // Ollama refuses browser requests whose Origin isn't on its allow-list (a
+  // Tailscale or LAN hostname wouldn't be). Requests through here are
+  // same-origin for the browser, so the backends don't need to see one.
+  delete headers.origin;
+  delete headers.referer;
+
+  const upstream = request(
+    {
+      host: '127.0.0.1',
+      port,
+      method: req.method,
+      path: req.url.slice(prefix.length) || '/',
+      headers,
+    },
+    (upstreamRes) => {
+      res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
+      upstreamRes.pipe(res);
+    }
+  );
+  upstream.on('error', () => {
+    if (res.headersSent) {
+      res.destroy();
+    } else {
+      res.writeHead(502, { 'Content-Type': 'text/plain' });
+      res.end(`Nothing answered on port ${port} for ${prefix}.`);
+    }
+  });
+  // Stopping a reply mid-stream closes the browser's request; pass that on so
+  // Ollama stops generating instead of finishing into the void.
+  res.on('close', () => {
+    if (!res.writableFinished) upstream.destroy();
+  });
+  req.pipe(upstream);
+}
+
+async function serveFile(req, res, urlPath) {
+  const filePath = resolve(DIST_DIR, `.${decodeURIComponent(urlPath)}`);
+  // `..` segments must not reach files outside the build.
+  const inside = filePath === DIST_DIR || filePath.startsWith(DIST_DIR + sep);
 
   try {
+    if (!inside || filePath === DIST_DIR) throw new Error('not a file in dist');
     const data = await readFile(filePath);
     res.writeHead(200, { 'Content-Type': MIME_TYPES[extname(filePath)] ?? 'application/octet-stream' });
     res.end(data);
   } catch {
     try {
-      const indexData = await readIndex();
+      const indexData = await readFile(join(DIST_DIR, 'index.html'));
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end(indexData);
     } catch {
       res.writeHead(404);
       res.end(`Not found. Did you run "npx expo export --platform web" yet? Looked in ${DIST_DIR}`);
     }
+  }
+}
+
+createServer((req, res) => {
+  const urlPath = (req.url ?? '/').split('?')[0];
+  const target = proxyTarget(urlPath);
+  if (target) {
+    proxy(req, res, target);
+  } else {
+    serveFile(req, res, urlPath).catch(() => {
+      if (!res.headersSent) res.writeHead(400);
+      res.end();
+    });
   }
 }).listen(PORT, () => {
   console.log(`Serving ${DIST_DIR} on http://localhost:${PORT}`);

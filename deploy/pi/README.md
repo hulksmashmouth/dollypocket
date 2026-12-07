@@ -164,11 +164,11 @@ sudo systemctl enable --now seatd dollypocket-web dollypocket-knowledge dollypoc
 - **dollypocket-kiosk** — `cage` (minimal Wayland kiosk compositor) running
   Chromium fullscreen against `127.0.0.1:8080`
 
-The app's `guessDefaultBaseUrl()`/`guessDefaultKnowledgeUrl()`/
-`guessDefaultTtsUrl()` already fall back to `localhost` when there's no Expo
-dev-server manifest present (i.e. exactly this production case), so no
-Settings changes are needed on first boot beyond turning TTS on if you set it
-up.
+The production build reaches Ollama, the knowledge server and Piper through
+`dollypocket-web` itself, which forwards `/ollama`, `/knowledge` and `/tts` to
+ports 11434–11436 on the Pi (see `guessDefaultBaseUrl()` and friends in
+`src/settings.ts`). No Settings changes are needed on first boot, and nothing
+but port 8080 has to be reachable from other devices.
 
 ## 9. Sanity checks
 
@@ -176,10 +176,42 @@ up.
 systemctl status dollypocket-web dollypocket-knowledge dollypocket-tts dollypocket-kiosk ollama
 journalctl -u dollypocket-kiosk -f   # if the screen stays black
 curl localhost:8080              # should return the app's index.html
+curl localhost:8080/ollama/api/tags   # same list, through the web server's forwarding
 curl localhost:11434/api/tags    # should list your pulled model(s)
 curl localhost:11435/health      # should report imported chunk count/topics
 curl localhost:11436/health      # should report the configured Piper voice
 ```
+
+## 10. Optional: use it from your phone, anywhere
+
+The Pi does all the work, so a phone only needs a way to reach it.
+[Tailscale](https://tailscale.com) (free for personal use) puts the Pi and
+your phone on a private network that works from anywhere, with nothing opened
+to the public internet, and gives the Pi an HTTPS address. Added to the home
+screen, that address opens Dolly Pocket fullscreen like an app. No App Store
+or Apple developer account is involved.
+
+1. Install Tailscale on the Pi and log in (it prints a link to open):
+   ```sh
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up
+   ```
+2. In the [Tailscale admin console](https://login.tailscale.com/admin/dns),
+   under DNS, make sure **MagicDNS** is on and turn on **HTTPS Certificates**.
+3. Serve the app over HTTPS (`--bg` keeps it running across reboots):
+   ```sh
+   sudo tailscale serve --bg 8080
+   tailscale serve status
+   ```
+   The status shows the address, like `https://dollypocket.<tailnet>.ts.net`.
+4. Install the Tailscale app on your iPhone and log in with the same account.
+5. Open that address in Safari, then Share → **Add to Home Screen**.
+
+The Pi has to be on and online at home for this to work. Spotify won't play
+on the phone: its Web Playback SDK doesn't support mobile browsers. (It does
+work from a laptop browser at this address if you register
+`https://dollypocket.<tailnet>.ts.net/` as another redirect URI in the Spotify
+dashboard.)
 
 ## Known rough edges
 
@@ -276,26 +308,12 @@ curl localhost:11436/health      # should report the configured Piper voice
   `render` (step 2 above already does this); adding a nonexistent `seat`
   group will just fail/no-op rather than granting anything.
 
-- **Testing from another device before a display arrives**: while setting up
-  headless, you may want to hit the app from a browser on your phone or
-  laptop instead of the Pi itself. `curl http://<pi-ip>:11434/api/tags` will
-  work fine, but the same request from a browser gets blocked by CORS even
-  though the server is reachable. Ollama needs to both bind to all
-  interfaces *and* explicitly allow cross-origin requests:
-  ```sh
-  sudo systemctl edit ollama
-  ```
-  ```ini
-  [Service]
-  Environment="OLLAMA_HOST=0.0.0.0"
-  Environment="OLLAMA_ORIGINS=*"
-  ```
-  ```sh
-  sudo systemctl restart ollama
-  ```
-  This is only needed for that cross-device testing window — on the final
-  kiosk setup, Chromium and Ollama both run on `localhost` on the same Pi,
-  so neither variable is required there.
+- **Testing from another device before a display arrives**: open
+  `http://<pi-ip>:8080` in a browser on your phone or laptop. The app talks
+  to Ollama, the knowledge server and Piper through that same port, so
+  Ollama needs no `OLLAMA_HOST`/`OLLAMA_ORIGINS` changes. If the page loads
+  but chat fails, check `curl http://<pi-ip>:8080/ollama/api/tags` from the
+  other device.
 
 - **Waveshare 3.2" HDMI LCD (H) (480x800)**: this panel needs a custom mode
   in `/boot/firmware/config.txt` (append after the `[all]` section):

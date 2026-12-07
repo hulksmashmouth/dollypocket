@@ -11,6 +11,9 @@ It runs three ways:
   [`deploy/pi/README.md`](deploy/pi/README.md) for the full Pi setup.
 - **Web** in any browser (`npm run web`) — required for Spotify playback.
 - **iPhone** via Expo Go, talking to Ollama on your Mac over Wi-Fi.
+- **Your phone, from anywhere**: the Pi's web build added to the home screen,
+  reached over Tailscale — no App Store or developer account. See
+  [Use it from your phone](deploy/pi/README.md#10-optional-use-it-from-your-phone-anywhere).
 
 ## Features
 
@@ -88,6 +91,12 @@ To serve a production web build (what the Pi kiosk runs):
 npx expo export --platform web
 npm run serve-web   # serves dist/ on http://localhost:8080
 ```
+
+Besides the app, `serve-web` forwards `/ollama`, `/knowledge` and `/tts` to
+the servers on ports 11434–11436 of the same machine, and the production
+build calls those paths on whatever address it was opened at. So one build
+works on the kiosk, from another device on the Wi-Fi, and over HTTPS, and
+only port 8080 ever needs to be reachable.
 
 ## 3. Optional: give it a knowledge base (Wikipedia retrieval)
 
