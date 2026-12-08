@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { checkKnowledgeHealth } from '../api/knowledge';
 import { getOllamaVersion } from '../api/ollama';
 import { checkTtsHealth, TtsError } from '../api/tts';
@@ -10,10 +10,12 @@ import {
   softwareRows,
   SpecRowData,
 } from '../techSpecs';
+import { guessDefaultWifiUrl } from '../settings';
 import { bevel, blockFont, colors, spacing } from '../theme';
 import { Checkbox } from './Checkbox';
 import { Disclosure } from './Disclosure';
 import { ModelPicker } from './ModelPicker';
+import { WifiModal } from './WifiModal';
 
 interface Props {
   visible: boolean;
@@ -59,6 +61,7 @@ export function SettingsModal({
   const [ttsStatus, setTtsStatus] = useState<CheckStatus>('idle');
   const [ttsVoice, setTtsVoice] = useState<string | null>(null);
   const [ttsError, setTtsError] = useState<string | null>(null);
+  const [wifiOpen, setWifiOpen] = useState(false);
 
   useEffect(() => {
     if (visible) {
@@ -223,6 +226,18 @@ export function SettingsModal({
                 </Text>
               </Pressable>
               {spotifyError && <Text style={styles.errorText}>{spotifyError}</Text>}
+            </>
+          )}
+
+          {Platform.OS === 'web' && (
+            <>
+              <View style={styles.divider} />
+              <Text style={styles.label}>Wi-Fi</Text>
+              <Text style={styles.note}>See nearby networks and join one. Takes effect right away.</Text>
+              <Pressable style={styles.testButton} onPress={() => setWifiOpen(true)}>
+                <Text style={styles.testButtonText}>Wi-Fi networks…</Text>
+              </Pressable>
+              <WifiModal visible={wifiOpen} wifiUrl={guessDefaultWifiUrl()} onClose={() => setWifiOpen(false)} />
             </>
           )}
 

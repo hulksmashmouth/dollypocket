@@ -31,7 +31,9 @@
     "import-knowledge": "node scripts/import-knowledge.mjs",
     "tts-server": "server/piper-venv/bin/python server/piper-tts-server.py",
     "kokoro-tts-server": "server/kokoro-venv/bin/python server/kokoro-tts-server.py",
-    "serve-web": "node server/static-server.mjs"
+    "serve-web": "node server/static-server.mjs",
+    "wifi-server": "node server/wifi-server.mjs",
+    "test:wifi": "node --test server/test/wifi.test.mjs"
   },
   "private": true
 }

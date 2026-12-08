@@ -1,0 +1,32 @@
+[Unit]
+Description=Dolly Pocket Wi-Fi helper (lists and joins Wi-Fi networks via NetworkManager)
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+# A dedicated login-less user (created by install-wifi.sh), NOT the user that
+# runs the rest of Dolly Pocket. The polkit rule next to this file grants
+# Wi-Fi powers to this user only. The script runs from a root-owned copy in
+# /usr/local/lib so nothing the app user can edit ever runs with those powers.
+User=dollypocket-wifi
+Group=dollypocket-wifi
+Environment=PORT=11437
+ExecStart=/usr/bin/node /usr/local/lib/dollypocket-wifi/wifi-server.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictRealtime=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

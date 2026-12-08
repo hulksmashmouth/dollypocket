@@ -1,0 +1,19 @@
+// Lets the Dolly Pocket Wi-Fi helper (a system service with its own
+// dedicated, login-less user) join Wi-Fi networks through NetworkManager.
+// NetworkManager's stock policy only trusts people sitting at a local session,
+// which a service never is.
+//
+// Deliberately narrow: only the `dollypocket-wifi` user, only the four actions
+// needed to scan, connect, and save/forget Wi-Fi connections. Nothing else
+// (turning Wi-Fi on/off, sharing connections, other users) is granted.
+polkit.addRule(function (action, subject) {
+  var allowed = [
+    "org.freedesktop.NetworkManager.wifi.scan",
+    "org.freedesktop.NetworkManager.network-control",
+    "org.freedesktop.NetworkManager.settings.modify.system",
+    "org.freedesktop.NetworkManager.settings.modify.own",
+  ];
+  if (subject.user === "dollypocket-wifi" && allowed.indexOf(action.id) !== -1) {
+    return polkit.Result.YES;
+  }
+});
