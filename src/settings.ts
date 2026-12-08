@@ -48,6 +48,10 @@ export function guessDefaultKnowledgeUrl(): string {
   return serverUrl('/knowledge', 11435);
 }
 
+export function guessDefaultWifiUrl(): string {
+  return serverUrl('/wifi', 11437);
+}
+
 export async function getModel(): Promise<string> {
   const stored = await AsyncStorage.getItem(MODEL_KEY);
   return stored ?? DEFAULT_MODEL;

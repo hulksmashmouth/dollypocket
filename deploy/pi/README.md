@@ -161,12 +161,16 @@ sudo systemctl enable --now seatd dollypocket-web dollypocket-knowledge dollypoc
   that step
 - **dollypocket-tts** — Piper text-to-speech on `:11436` (see step 6 above);
   safe to `systemctl disable dollypocket-tts` if you skipped that step
+- **dollypocket-wifi** — Wi-Fi helper on `:11437` (see step 11 below); it is
+  installed by its own script, not by the `cp` above, because it needs a
+  dedicated user and a polkit rule. The `cp` above does copy its `.service`
+  file, which is harmless
 - **dollypocket-kiosk** — `cage` (minimal Wayland kiosk compositor) running
   Chromium fullscreen against `127.0.0.1:8080`
 
-The production build reaches Ollama, the knowledge server and Piper through
-`dollypocket-web` itself, which forwards `/ollama`, `/knowledge` and `/tts` to
-ports 11434–11436 on the Pi (see `guessDefaultBaseUrl()` and friends in
+The production build reaches Ollama, the knowledge server, Piper and the Wi-Fi
+helper through `dollypocket-web` itself, which forwards `/ollama`,
+`/knowledge`, `/tts` and `/wifi` to ports 11434–11437 on the Pi (see `guessDefaultBaseUrl()` and friends in
 `src/settings.ts`). No Settings changes are needed on first boot, and nothing
 but port 8080 has to be reachable from other devices.
 
@@ -213,6 +217,75 @@ work from a laptop browser at this address if you register
 `https://dollypocket.<tailnet>.ts.net/` as another redirect URI in the Spotify
 dashboard.)
 
+## 11. Optional: pick Wi-Fi from the touchscreen
+
+Settings → **Wi-Fi networks…** lists nearby networks, shows which one the Pi is
+on, and joins another (asking for the password when it needs one). Without this
+step the button just says the Wi-Fi helper isn't running. It needs
+NetworkManager (the default on Raspberry Pi OS Trixie) managing `wlan0`.
+
+```sh
+cd /home/pi/dollypocket
+npx expo export --platform web
+sudo sh deploy/pi/install-wifi.sh
+```
+
+(Use your own repo path and user, as in the other steps.) The script is safe to
+re-run after pulling updates. It restarts `dollypocket-web`, so the kiosk
+reloads once. It:
+
+- creates a login-less system user `dollypocket-wifi`;
+- copies `server/wifi-server.mjs` to `/usr/local/lib/dollypocket-wifi/`
+  (root-owned, so nothing the app user can edit ever runs with Wi-Fi powers);
+- installs `deploy/pi/50-dollypocket-wifi.rules` into
+  `/etc/polkit-1/rules.d/`;
+- installs and starts `dollypocket-wifi.service`.
+
+Check it:
+
+```sh
+systemctl status dollypocket-wifi
+curl localhost:8080/wifi/status
+curl localhost:8080/wifi/networks
+```
+
+**Why a polkit rule?** NetworkManager only lets someone change connections if
+they're sitting at a local login session (or are root). The app's services are
+system services, so by default `nmcli` from them says "Not authorized". The
+rule grants exactly four NetworkManager actions (`wifi.scan`, `network-control`,
+`settings.modify.system`, `settings.modify.own`) to the one `dollypocket-wifi`
+user. It does not give Wi-Fi powers to your normal user or to the rest of the
+app, and does not allow turning the Wi-Fi radio on/off.
+
+**Who can change the Wi-Fi?** Changing the Pi's network from a web page is a
+real risk, and the Pi is reachable over the LAN and your tailnet, so:
+
+- Only requests from the kiosk's own browser (loaded from `127.0.0.1` or
+  `localhost`, connecting from the Pi itself) can join or forget a network. The
+  web server checks this and rejects requests that carry Tailscale/proxy
+  forwarding headers, that name any other Host, that don't come from the app's
+  own page (Origin check), or that aren't JSON.
+- Everyone else (phone over Tailscale, laptop on the LAN) can only *look*: the
+  Wi-Fi screen shows the networks and says to use the Pi's screen to change
+  them. Switching Wi-Fi from a remote device would cut off that very device
+  anyway.
+- The helper listens on `127.0.0.1` only and trusts the web server's verdict,
+  so don't expose port 11437 (or put another proxy in front of
+  `localhost:8080` that rewrites Host to a loopback name).
+- Passwords are validated (8-63 characters, or a 64-digit hex key), handed to
+  `nmcli` on stdin rather than on its command line, and never logged. They are
+  stored by NetworkManager in `/etc/NetworkManager/system-connections/`
+  (root-only), as with any other Wi-Fi join.
+- If a join fails, the half-created saved network is deleted and the Pi goes
+  back to the network it was on.
+
+Work or school networks that need a username (WPA-Enterprise) aren't supported
+from the touchscreen; neither is turning the Wi-Fi radio on (the app tells you
+if it's off). Fall back to `sudo nmtui` over SSH for those.
+
+To test the helper without a Pi: `npm run test:wifi` (runs it against a fake
+`nmcli`).
+
 ## Known rough edges
 
 - **Thermal**: sealed cases with no vents will throttle under sustained
@@ -234,6 +307,18 @@ dashboard.)
   since the panel isn't picked yet.
 
 ## Troubleshooting
+
+- **Wi-Fi screen says "isn't set up to change Wi-Fi yet" (Not authorized)**:
+  the polkit rule is missing or the helper isn't running as
+  `dollypocket-wifi`. Re-run step 11, then `journalctl -u dollypocket-wifi` and
+  `sudo -u dollypocket-wifi nmcli general permissions` (the `network-control`
+  and `settings.modify.system` lines should say `yes`).
+- **Wi-Fi screen says the helper isn't running**: `systemctl status
+  dollypocket-wifi`; and make sure `dollypocket-web` was restarted after
+  updating (it does the `/wifi` forwarding and the who-is-asking check).
+- **Wi-Fi screen shows "use the Pi's own screen" on the kiosk itself**: the
+  kiosk must load `http://127.0.0.1:8080` (see the Spotify entry below), not a
+  LAN or Tailscale address.
 
 - **Spotify says "INVALID_CLIENT: Invalid redirect URI" (or Settings tells you
   to open the page at 127.0.0.1)**: Spotify only accepts `http` redirects to
