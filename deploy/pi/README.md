@@ -150,8 +150,9 @@ want it; the Spotify section in Settings just explains what's missing.
 
 ```sh
 sudo cp deploy/pi/*.service /etc/systemd/system/
+sudo install -m 755 deploy/pi/vt-hotkeys.py /usr/local/bin/dollypocket-vt-hotkeys
 sudo systemctl daemon-reload
-sudo systemctl enable --now seatd dollypocket-web dollypocket-knowledge dollypocket-tts dollypocket-kiosk
+sudo systemctl enable --now seatd dollypocket-web dollypocket-knowledge dollypocket-tts dollypocket-kiosk dollypocket-vt-hotkeys
 ```
 
 - **dollypocket-web** — serves `dist/` on `:8080` (see
@@ -167,6 +168,10 @@ sudo systemctl enable --now seatd dollypocket-web dollypocket-knowledge dollypoc
   file, which is harmless
 - **dollypocket-kiosk** — `cage` (minimal Wayland kiosk compositor) running
   Chromium fullscreen against `127.0.0.1:8080`
+- **dollypocket-vt-hotkeys** — **F2** switches from the kiosk to a text
+  console (tty2) and **F1** switches back (see
+  [`vt-hotkeys.py`](vt-hotkeys.py)). Ctrl+Alt+F2 / Ctrl+Alt+F1 work too,
+  since the kiosk runs `cage -s`.
 
 The production build reaches Ollama, the knowledge server, Piper and the Wi-Fi
 helper through `dollypocket-web` itself, which forwards `/ollama`,
@@ -342,7 +347,9 @@ To test the helper without a Pi: `npm run test:wifi` (runs it against a fake
 
 - **Need to rotate the display (e.g. a portrait panel mounted landscape)**:
   the kernel's `video=...,rotate=` cmdline parameter only rotates the text
-  console (fbcon) — `cage`, a Wayland compositor, doesn't read it at all, so
+  console (fbcon). It turns the opposite way to `wlr-randr`'s transform: on
+  the Waveshare panel the kiosk's `--transform 90` pairs with `rotate=90`
+  for an upright console (`rotate=270` leaves it upside down) — `cage`, a Wayland compositor, doesn't read it at all, so
   it has no effect on the kiosk itself. Rotate at the compositor level
   instead with `wlr-randr` (already in step 2's package list):
   ```sh

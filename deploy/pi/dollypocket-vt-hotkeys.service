@@ -1,0 +1,13 @@
+[Unit]
+Description=Dolly Pocket console hotkeys (F2 = text console, F1 = back to kiosk)
+
+[Service]
+Type=simple
+# Installed outside the repo (root runs it, so it shouldn't be a file the
+# kiosk user can edit): sudo install -m 755 deploy/pi/vt-hotkeys.py /usr/local/bin/dollypocket-vt-hotkeys
+ExecStart=/usr/bin/python3 /usr/local/bin/dollypocket-vt-hotkeys
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
