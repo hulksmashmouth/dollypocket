@@ -119,8 +119,9 @@ test('connect: correct password replaces the old saved profile', async () => {
   const cafes = state().profiles.filter((p) => p.ssid === 'Cafe');
   assert.equal(cafes.length, 1);
   assert.equal(cafes[0].psk, 'cafepass123');
-  // password never appears on a command line
-  assert.ok(!state().log.some((l) => l.includes('cafepass123')));
+  // the password reaches nmcli as its `password` argument, with no --ask
+  assert.ok(state().log.some((l) => /device wifi connect Cafe password <pw> ifname/.test(l)));
+  assert.ok(!state().log.some((l) => l.includes('--ask')));
 });
 
 test('connect: wrong password rolls back and stays on old network', async () => {

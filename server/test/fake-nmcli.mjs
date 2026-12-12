@@ -13,14 +13,14 @@ const save = () => {
   renameSync(`${file}.${process.pid}`, file);
 };
 const esc = (s) => String(s).replace(/[:\\]/g, (c) => `\\${c}`);
-const args = process.argv.slice(2).filter((a) => !['--ask'].includes(a));
-const ask = process.argv.includes('--ask');
+const args = process.argv.slice(2);
 const wi = args.indexOf('--wait');
 if (wi >= 0) args.splice(wi, 2);
 const log = (m) => appendFileSync(`${file}.log`, `${m}\n`);
 const fail = (msg, code = 4) => { save(); console.error(msg); process.exit(code); };
-const stdin = ask ? readFileSync(0, 'utf8') : '';
-log(`argv: ${process.argv.slice(2).join(' ')}`);
+// The password's value is left out of the log (as the real server never logs it).
+const argvForLog = process.argv.slice(2).map((a, i, all) => (all[i - 1] === 'password' ? '<pw>' : a));
+log(`argv: ${argvForLog.join(' ')}`);
 if (st.noPrivs && /device wifi (connect|rescan)|connection (up|delete)/.test(args.join(' '))) {
   fail('Error: Failed to add/activate new connection: Not authorized to control networking.', 1);
 }
@@ -57,7 +57,8 @@ if (has('device', 'status')) {
   const ssid = args[i + 1];
   const net = st.networks.find((n) => n.ssid === ssid) ?? (args.includes('hidden') ? st.hidden.find((n) => n.ssid === ssid) : null);
   if (!net) fail(`Error: No network with SSID '${ssid}' found.`, 10);
-  const pw = stdin.replace(/\n$/, '');
+  const pwAt = args.indexOf('password');
+  const pw = pwAt >= 0 ? args[pwAt + 1] : '';
   const uuid = `new-${st.profiles.length + 1}-${Date.now() % 100000}`;
   dirty = true;
   st.profiles.push({ uuid, name: ssid, ssid, psk: pw });

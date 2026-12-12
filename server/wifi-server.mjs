@@ -9,10 +9,14 @@
 //   - Changing (connect, forget) is only done for the kiosk's own screen. A
 //     phone on the tailnet or someone on the home LAN gets "use the Pi's
 //     screen" instead.
-//   - Everything is run via execFile with an argument list, never a shell, and
-//     SSIDs/passwords are validated first. Passwords go to nmcli on stdin
-//     (`--ask`), not on its command line where `ps` could show them, and are
-//     never logged.
+//   - Everything is run via spawn with an argument list, never a shell, and
+//     SSIDs/passwords are validated first. Passwords are never logged. They
+//     go to nmcli as an argument (`password …`), so for the few seconds a
+//     join takes, any account logged into the Pi could see it with `ps` (on
+//     the kiosk that's only its owner, who has sudo anyway). (`--ask` with the password on stdin hid it from `ps`,
+//     but nmcli then waits on stdin for a second answer whenever a password
+//     is rejected, so a wrong password hung until the timeout and joins with
+//     the right one failed on the real Pi too.)
 //
 // Needs no root, but NetworkManager's polkit policy won't let a system service
 // change connections, so deploy/pi/50-dollypocket-wifi.rules grants this
@@ -312,10 +316,13 @@ async function connect({ ssid, password, hidden }) {
         if (net && net.kind === 'password') throw new WifiError('password_required', 'This network needs a password.');
       }
       createdNew = true;
-      const args = ['--ask', ...waitArgs, 'device', 'wifi', 'connect', ssid, 'ifname', dev.device];
+      const args = [...waitArgs, 'device', 'wifi', 'connect', ssid];
+      if (hasPassword) args.push('password', password);
+      args.push('ifname', dev.device);
       if (hidden) args.push('hidden', 'yes');
-      // With --ask nmcli reads the password from stdin, not from argv.
-      result = await nmcli(args, { input: hasPassword ? `${password}\n` : '', timeoutMs });
+      // No --ask: with no one to ask, a rejected password fails straight away
+      // ("Secrets were required") instead of waiting out the timeout.
+      result = await nmcli(args, { timeoutMs });
     }
 
     if (result.code === 0) {

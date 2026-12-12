@@ -277,8 +277,9 @@ real risk, and the Pi is reachable over the LAN and your tailnet, so:
 - The helper listens on `127.0.0.1` only and trusts the web server's verdict,
   so don't expose port 11437 (or put another proxy in front of
   `localhost:8080` that rewrites Host to a loopback name).
-- Passwords are validated (8-63 characters, or a 64-digit hex key), handed to
-  `nmcli` on stdin rather than on its command line, and never logged. They are
+- Passwords are validated (8-63 characters, or a 64-digit hex key) and never
+  logged. They're passed to `nmcli` as an argument, so for the few seconds a
+  join takes, anyone logged into the Pi could see it with `ps`. They are
   stored by NetworkManager in `/etc/NetworkManager/system-connections/`
   (root-only), as with any other Wi-Fi join.
 - If a join fails, the half-created saved network is deleted and the Pi goes
